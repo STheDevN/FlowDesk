@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id
+  name          String?
+  email         String    @unique
+  image         String?
+  role          String    @default("MEMBER") // ADMIN, MEMBER
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  meetings      Meeting[]     @relation("MeetingAttendees")
+  actionItems   ActionItem[]  @relation("ActionItemOwner")
+  reports       Report[]
+  apiUsages     ApiUsage[]
+  integrations  Integration[]
+}
+
+model Meeting {
+  id          String   @id @default(cuid())
+  title       String
+  date        DateTime
+  transcript  String?
+  summary     String?
+  platform    String   @default("ZOOM") // ZOOM, TEAMS, MEET
+  status      String   @default("COMPLETED") // SCHEDULED, IN_PROGRESS, COMPLETED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  attendees   User[]   @relation("MeetingAttendees")
+  actionItems ActionItem[]
+  tickets     Ticket[]
+}
+
+model ActionItem {
+  id          String   @id @default(cuid())
+  description String
+  status      String   @default("PENDING") // PENDING, IN_PROGRESS, COMPLETED
+  dueDate     DateTime?
+  
+  meetingId   String
+  meeting     Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  
+  ownerId     String?
+  owner       User?    @relation("ActionItemOwner", fields: [ownerId], references: [id])
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Ticket {
+  id          String   @id @default(cuid())
+  issueKey    String?  // e.g., BE-892
+  title       String
+  description String?
+  status      String   @default("TODO") // TODO, IN_PROGRESS, DONE
+  priority    String   @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  platform    String   @default("JIRA") // JIRA, LINEAR, GITHUB
+  url         String?
+  
+  meetingId   String?
+  meeting     Meeting? @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  title       String?
+  type        String   // STANDUP, WEEKLY_IMPACT, PROMOTION_PACKET
+  content     String
+  periodStart DateTime?
+  periodEnd   DateTime?
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+
+model ApiUsage {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  feature   String   // e.g., "MEETING_AGENT", "STANDUP", "REPORT"
+  createdAt DateTime @default(now())
+}
+
+model Integration {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider     String   // "JIRA" or "SLACK"
+  accessToken  String?
+  refreshToken String?
+  webhookUrl   String?
+  workspaceId  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, provider])
+}
