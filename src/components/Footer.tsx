@@ -51,7 +51,7 @@ export function Footer() {
             <div className="space-y-4 text-sm text-gray-400">
               <div className="flex items-start gap-3">
                 <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
-                <p className="leading-relaxed">3015 Grand Ave, Coconut Grove,<br/>Merrick Way, FL 12345</p>
+                <p className="leading-relaxed">27 Tower  1 World Trade Centre, Kharadi<br/>Pune, Maharashtra, India 413501</p>
               </div>
               <div className="flex items-center gap-3">
                 <Phone className="w-4 h-4 shrink-0" />
@@ -59,7 +59,7 @@ export function Footer() {
               </div>
               <div className="flex items-center gap-3">
                 <Mail className="w-4 h-4 shrink-0" />
-                <a href="mailto:sales@example.com" className="hover:text-primary transition-colors">sales@example.com</a>
+                <a href="mailto:contact@flowdesk.com" className="hover:text-primary transition-colors">contact@flowdesk.com</a>
               </div>
             </div>
           </div>
