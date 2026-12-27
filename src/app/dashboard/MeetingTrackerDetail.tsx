@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Calendar, Users, Briefcase } from "lucide-react";
+import { Calendar, Users, Briefcase, Workflow } from "lucide-react";
 import { exportIssueToGitHub, exportTicketToJira } from "@/app/actions/integrations";
+import { queueMeetingWorkflowAction } from "@/app/actions/workflows";
 
 interface ActionItem {
   task: string;
@@ -55,15 +56,36 @@ interface PersistedTicket {
 export function MeetingTrackerDetail({
   data,
   date,
+  meetingId,
   persistedTickets = [],
 }: {
   data: MeetingData;
   date: Date;
+  meetingId?: string;
   persistedTickets?: PersistedTicket[];
 }) {
   const [exportingTo, setExportingTo] = useState<string | null>(null);
   const [queued, setQueued] = useState<Record<string, string>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [workflowMsg, setWorkflowMsg] = useState<string | null>(null);
+  const [isQueueingWorkflow, setIsQueueingWorkflow] = useState(false);
+
+  const handleQueueFullWorkflow = async () => {
+    if (!meetingId) return;
+    setIsQueueingWorkflow(true);
+    setErrorMsg(null);
+    setWorkflowMsg(null);
+    try {
+      const res = await queueMeetingWorkflowAction(meetingId);
+      setWorkflowMsg(
+        `Queued ${res.queuedCount} action(s) across your connected tools in the Approval Queue.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to queue full workflow.");
+    } finally {
+      setIsQueueingWorkflow(false);
+    }
+  };
 
   const ticketsToRender =
     persistedTickets.length > 0
@@ -112,25 +134,47 @@ export function MeetingTrackerDetail({
 
   return (
     <div className="bg-[#0b0f17] border border-white/5 rounded-2xl p-6 md:p-8 text-left space-y-8 font-sans max-w-5xl mx-auto shadow-2xl">
-      <div>
-        <h2 className="text-xl md:text-2xl font-bold text-white mb-2">{data.title}</h2>
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-400">
-          <span className="flex items-center gap-1">
-            <Calendar className="w-3.5 h-3.5 text-gray-500" />
-            Date: {formattedDate}
-          </span>
-          <span>•</span>
-          <span className="flex items-center gap-1">
-            <Briefcase className="w-3.5 h-3.5 text-gray-500" />
-            Project: {data.project}
-          </span>
-          <span>•</span>
-          <span className="flex items-center gap-1">
-            <Users className="w-3.5 h-3.5 text-gray-500" />
-            Participants: {data.participants.join(", ")}
-          </span>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-xl md:text-2xl font-bold text-white mb-2">{data.title}</h2>
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-400">
+            <span className="flex items-center gap-1">
+              <Calendar className="w-3.5 h-3.5 text-gray-500" />
+              Date: {formattedDate}
+            </span>
+            <span>•</span>
+            <span className="flex items-center gap-1">
+              <Briefcase className="w-3.5 h-3.5 text-gray-500" />
+              Project: {data.project}
+            </span>
+            <span>•</span>
+            <span className="flex items-center gap-1">
+              <Users className="w-3.5 h-3.5 text-gray-500" />
+              Participants: {data.participants.join(", ")}
+            </span>
+          </div>
         </div>
+        {meetingId && (
+          <button
+            type="button"
+            onClick={handleQueueFullWorkflow}
+            disabled={isQueueingWorkflow}
+            className="px-4 py-2 rounded-xl text-xs font-semibold bg-primary hover:bg-primary-hover text-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <Workflow className="w-3.5 h-3.5" />
+            {isQueueingWorkflow ? "Queueing..." : "Queue Full Workflow"}
+          </button>
+        )}
       </div>
+
+      {workflowMsg && (
+        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300 flex flex-wrap items-center justify-between gap-2">
+          <span>{workflowMsg}</span>
+          <Link href="/dashboard/approvals" className="font-semibold text-primary hover:underline">
+            Open Approvals &rarr;
+          </Link>
+        </div>
+      )}
 
       <hr className="border-white/5" />
 

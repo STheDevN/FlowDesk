@@ -100,6 +100,7 @@ export default async function SimulateMeetingPage() {
                           <MeetingTrackerDetail
                             data={parsed}
                             date={meeting.date}
+                            meetingId={meeting.id}
                             persistedTickets={meeting.tickets}
                           />
                         );

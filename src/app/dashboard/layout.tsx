@@ -6,6 +6,7 @@ import {
   LogOut,
   User as UserIcon,
   ShieldCheck,
+  Workflow,
 } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -83,6 +84,9 @@ export default async function DashboardLayout({
                   {pendingApprovals}
                 </span>
               )}
+            </Link>
+            <Link href="/dashboard/workflows" className="flex items-center gap-2 px-3 py-2 rounded-lg text-gray-400 hover:text-emerald-300 hover:bg-white/5 text-sm transition-colors">
+              <Workflow className="w-4 h-4" /> Workflows
             </Link>
             <Link href="/dashboard/integrations" className="flex items-center gap-2 px-3 py-2 rounded-lg text-gray-400 hover:text-blue-400 hover:bg-white/5 text-sm transition-colors mt-2">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><rect width="8" height="8" x="2" y="2" rx="2"/><rect width="8" height="8" x="14" y="2" rx="2"/><rect width="8" height="8" x="2" y="14" rx="2"/><rect width="8" height="8" x="14" y="14" rx="2"/></svg> Integrations

@@ -145,17 +145,26 @@ export default async function DashboardPage() {
             {openTickets.length === 0 ? (
               <p className="text-sm text-gray-500">No open tickets.</p>
             ) : (
-              openTickets.map((ticket) => (
+              openTickets.map((ticket) => {
+              const linkedCount = ticket.issueKey
+                ? githubActivities.filter((g) => g.linkedTicketKey === ticket.issueKey).length
+                : 0;
+              return (
                 <div
                   key={ticket.id}
                   className="flex items-center justify-between p-3 rounded-lg bg-black/40 border border-white/5"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <span className="text-xs font-mono text-gray-500">{ticket.issueKey}</span>
-                    <span className="text-sm text-gray-300">{ticket.title}</span>
+                    <span className="text-sm text-gray-300 truncate">{ticket.title}</span>
+                    {linkedCount > 0 && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 shrink-0">
+                        {linkedCount} GH link{linkedCount > 1 ? "s" : ""}
+                      </span>
+                    )}
                   </div>
                   <span
-                    className={`text-[10px] px-2 py-0.5 rounded ${
+                    className={`text-[10px] px-2 py-0.5 rounded shrink-0 ${
                       ticket.status === "IN_PROGRESS"
                         ? "bg-blue-500/20 text-blue-400"
                         : "bg-gray-500/20 text-gray-400"
@@ -164,7 +173,8 @@ export default async function DashboardPage() {
                     {ticket.status}
                   </span>
                 </div>
-              ))
+              );
+            })
             )}
           </div>
         </div>
@@ -282,6 +292,7 @@ export default async function DashboardPage() {
                           <MeetingTrackerDetail
                             data={parsed}
                             date={meeting.date}
+                            meetingId={meeting.id}
                             persistedTickets={meeting.tickets}
                           />
                         );
