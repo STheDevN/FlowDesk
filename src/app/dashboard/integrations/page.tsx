@@ -18,10 +18,12 @@ import { getGitHubMetadata } from "@/lib/integrations/github";
 import { getJiraMetadata } from "@/lib/integrations/jira";
 import { getSlackMetadata } from "@/lib/integrations/slack";
 import { getConfluenceMetadata } from "@/lib/integrations/confluence";
+import { getTeamsMetadata } from "@/lib/integrations/teams";
 import { GitHubControls } from "./GitHubControls";
 import { JiraControls } from "./JiraControls";
 import { SlackControls } from "./SlackControls";
 import { ConfluenceControls } from "./ConfluenceControls";
+import { TeamsControls } from "./TeamsControls";
 
 export const dynamic = "force-dynamic";
 
@@ -266,6 +268,18 @@ export default async function IntegrationsPage({
                     initialSpaceKey={getConfluenceMetadata(record.metadata).defaultSpaceKey}
                     initialSpaceName={getConfluenceMetadata(record.metadata).defaultSpaceName}
                     siteUrl={getConfluenceMetadata(record.metadata).siteUrl}
+                    canManage={canManage}
+                  />
+                </div>
+              )}
+
+              {connected && card.provider === "TEAMS" && record && (
+                <div className="mb-4">
+                  <TeamsControls
+                    initialTeamId={getTeamsMetadata(record.metadata).defaultTeamId}
+                    initialTeamName={getTeamsMetadata(record.metadata).defaultTeamName}
+                    initialChannelId={getTeamsMetadata(record.metadata).defaultChannelId}
+                    initialChannelName={getTeamsMetadata(record.metadata).defaultChannelName}
                     canManage={canManage}
                   />
                 </div>

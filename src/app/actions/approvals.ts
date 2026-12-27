@@ -8,6 +8,7 @@ import { createGitHubIssue } from "@/lib/integrations/github";
 import { createJiraIssue } from "@/lib/integrations/jira";
 import { publishConfluencePage } from "@/lib/integrations/confluence";
 import { postSlackMessage } from "@/lib/integrations/slack";
+import { sendTeamsChannelMessage } from "@/lib/integrations/teams";
 import { logAudit } from "@/lib/audit";
 
 export async function updateApprovalItemAction(
@@ -256,9 +257,18 @@ export async function approveAndExecuteAction(approvalId: string) {
         });
       }
     } else if (item.type === "TEAMS_MESSAGE") {
-      throw new Error(
-        "Microsoft Teams Graph message executor is scheduled for Phase 7."
-      );
+      const content =
+        (typeof payload.content === "string" && payload.content) ||
+        (typeof payload.description === "string" && payload.description) ||
+        item.title;
+      const result = await sendTeamsChannelMessage(workspace.id, {
+        teamId: typeof payload.teamId === "string" ? payload.teamId : undefined,
+        channelId: typeof payload.channelId === "string" ? payload.channelId : undefined,
+        heading: item.title,
+        body: content,
+      });
+      externalId = result.messageId;
+      externalUrl = result.webUrl;
     }
 
     await prisma.approvalItem.update({
