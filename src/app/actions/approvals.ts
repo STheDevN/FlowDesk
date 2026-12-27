@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspace } from "@/lib/auth";
 import { createGitHubIssue } from "@/lib/integrations/github";
+import { createJiraIssue } from "@/lib/integrations/jira";
 import { getValidAccessToken } from "@/lib/integrations/vault";
 import { logAudit } from "@/lib/audit";
 
@@ -14,6 +15,7 @@ export async function updateApprovalItemAction(
     title: string;
     description?: string;
     repo?: string;
+    projectKey?: string;
     priority?: string;
     content?: string;
   }
@@ -38,6 +40,7 @@ export async function updateApprovalItemAction(
     title: input.title.trim(),
     ...(input.description !== undefined && { description: input.description }),
     ...(input.repo !== undefined && { repo: input.repo.trim() }),
+    ...(input.projectKey !== undefined && { projectKey: input.projectKey.trim().toUpperCase() }),
     ...(input.priority !== undefined && { priority: input.priority }),
     ...(input.content !== undefined && { content: input.content }),
   };
@@ -189,9 +192,38 @@ export async function approveAndExecuteAction(approvalId: string) {
       }
       externalId = `slack-${Date.now()}`;
     } else if (item.type === "JIRA_TICKET") {
-      throw new Error(
-        "Jira REST v3 executor is scheduled for Phase 4. Keep this item queued or export to GitHub Issues now."
-      );
+      const summary =
+        (typeof payload.title === "string" && payload.title.trim()) || item.title;
+      const description =
+        typeof payload.description === "string" ? payload.description.trim() : "";
+      const priority =
+        typeof payload.priority === "string" ? payload.priority : undefined;
+      const projectKey =
+        typeof payload.projectKey === "string" && payload.projectKey.trim()
+          ? payload.projectKey.trim().toUpperCase()
+          : undefined;
+
+      const created = await createJiraIssue(workspace.id, {
+        projectKey,
+        summary,
+        description,
+        priority,
+      });
+
+      externalId = created.issueKey;
+      externalUrl = created.url;
+
+      if (typeof payload.ticketId === "string" && payload.ticketId) {
+        await prisma.ticket.updateMany({
+          where: { id: payload.ticketId, workspaceId: workspace.id },
+          data: {
+            issueKey: created.issueKey,
+            externalId: created.externalId,
+            url: created.url,
+            platform: "JIRA",
+          },
+        });
+      }
     } else if (item.type === "CONFLUENCE_PAGE") {
       throw new Error(
         "Confluence REST v2 executor is scheduled for Phase 6."

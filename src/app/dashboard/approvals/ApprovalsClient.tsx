@@ -81,10 +81,12 @@ export function ApprovalsClient({
   items,
   githubRepos,
   defaultGitHubRepo,
+  defaultJiraProjectKey,
 }: {
   items: SerializedApprovalItem[];
   githubRepos: string[];
   defaultGitHubRepo?: string;
+  defaultJiraProjectKey?: string;
 }) {
   const [filter, setFilter] = useState<"PENDING" | "ALL" | "EXECUTED">("PENDING");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -94,6 +96,7 @@ export function ApprovalsClient({
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editRepo, setEditRepo] = useState("");
+  const [editProjectKey, setEditProjectKey] = useState("");
   const [editPriority, setEditPriority] = useState("MEDIUM");
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -116,6 +119,11 @@ export function ApprovalsClient({
     setEditRepo(
       typeof item.payload.repo === "string" ? item.payload.repo : defaultGitHubRepo || ""
     );
+    setEditProjectKey(
+      typeof item.payload.projectKey === "string"
+        ? item.payload.projectKey
+        : defaultJiraProjectKey || ""
+    );
     setEditPriority(
       typeof item.payload.priority === "string" ? item.payload.priority : "MEDIUM"
     );
@@ -132,6 +140,7 @@ export function ApprovalsClient({
           ? { content: editDesc }
           : { description: editDesc }),
         ...(item.type === "GITHUB_ISSUE" ? { repo: editRepo } : {}),
+        ...(item.type === "JIRA_TICKET" ? { projectKey: editProjectKey } : {}),
         priority: editPriority,
       });
       setEditingId(null);
@@ -267,6 +276,10 @@ export function ApprovalsClient({
               typeof item.payload.repo === "string" && item.payload.repo
                 ? item.payload.repo
                 : defaultGitHubRepo;
+            const targetProjectKey =
+              typeof item.payload.projectKey === "string" && item.payload.projectKey
+                ? item.payload.projectKey
+                : defaultJiraProjectKey;
 
             return (
               <div
@@ -298,6 +311,11 @@ export function ApprovalsClient({
                         {item.type === "GITHUB_ISSUE" && targetRepo && (
                           <span className="text-[10px] font-mono text-gray-400 bg-black/30 px-2 py-0.5 rounded border border-white/5">
                             {targetRepo}
+                          </span>
+                        )}
+                        {item.type === "JIRA_TICKET" && targetProjectKey && (
+                          <span className="text-[10px] font-mono text-[#4C9AFF] bg-[#0052CC]/10 px-2 py-0.5 rounded border border-[#0052CC]/20">
+                            {targetProjectKey}
                           </span>
                         )}
                       </div>
@@ -367,6 +385,19 @@ export function ApprovalsClient({
                               className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-mono"
                             />
                           )}
+                        </div>
+                      )}
+                      {item.type === "JIRA_TICKET" && (
+                        <div>
+                          <label className="block text-[11px] text-gray-400 mb-1">
+                            Jira Project Key
+                          </label>
+                          <input
+                            value={editProjectKey}
+                            onChange={(e) => setEditProjectKey(e.target.value.toUpperCase())}
+                            placeholder="e.g., ENG"
+                            className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          />
                         </div>
                       )}
                       <div>

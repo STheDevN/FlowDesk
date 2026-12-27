@@ -3,6 +3,7 @@ import { ShieldCheck } from "lucide-react";
 import { getActiveWorkspace, getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getGitHubMetadata } from "@/lib/integrations/github";
+import { getJiraMetadata } from "@/lib/integrations/jira";
 import { ApprovalsClient, type SerializedApprovalItem } from "./ApprovalsClient";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export default async function ApprovalsPage() {
 
   const { workspace } = await getActiveWorkspace(user.id);
 
-  const [items, githubIntegration] = await Promise.all([
+  const [items, githubIntegration, jiraIntegration] = await Promise.all([
     prisma.approvalItem.findMany({
       where: { workspaceId: workspace.id },
       orderBy: { createdAt: "desc" },
@@ -23,9 +24,14 @@ export default async function ApprovalsPage() {
       where: { workspaceId_provider: { workspaceId: workspace.id, provider: "GITHUB" } },
       select: { metadata: true },
     }),
+    prisma.integration.findUnique({
+      where: { workspaceId_provider: { workspaceId: workspace.id, provider: "JIRA" } },
+      select: { metadata: true },
+    }),
   ]);
 
   const ghMeta = getGitHubMetadata(githubIntegration?.metadata);
+  const jiraMeta = getJiraMetadata(jiraIntegration?.metadata);
 
   const serialized: SerializedApprovalItem[] = items.map((item) => ({
     id: item.id,
@@ -61,6 +67,7 @@ export default async function ApprovalsPage() {
         items={serialized}
         githubRepos={ghMeta.selectedRepos || []}
         defaultGitHubRepo={ghMeta.defaultRepo}
+        defaultJiraProjectKey={jiraMeta.defaultProjectKey}
       />
     </div>
   );

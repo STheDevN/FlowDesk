@@ -6,6 +6,7 @@ import { StandupForm } from "./StandupForm";
 import { ReportRecordMenu } from "@/components/ReportRecordMenu";
 import { GeneratedFormats } from "@/app/actions/standup";
 import { SlackExportButton } from "./SlackExportButton";
+import { JiraCommentButton } from "./JiraCommentButton";
 
 export const dynamic = "force-dynamic";
 
@@ -101,6 +102,9 @@ export default async function StandupGeneratorPage() {
                               </h5>
                               {key === "slackStandup" && (
                                 <SlackExportButton reportId={report.id} formatKey={key} content={parsedData!.formats[key]} />
+                              )}
+                              {key === "jiraComment" && (
+                                <JiraCommentButton content={parsedData!.formats[key]} />
                               )}
                             </div>
                             <p className="text-sm text-gray-300 whitespace-pre-wrap">{parsedData!.formats[key]}</p>

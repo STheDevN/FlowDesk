@@ -15,7 +15,9 @@ import { getActiveWorkspace, getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { disconnectIntegration } from "@/app/actions/integrations";
 import { getGitHubMetadata } from "@/lib/integrations/github";
+import { getJiraMetadata } from "@/lib/integrations/jira";
 import { GitHubControls } from "./GitHubControls";
+import { JiraControls } from "./JiraControls";
 
 export const dynamic = "force-dynamic";
 
@@ -224,6 +226,19 @@ export default async function IntegrationsPage({
                   <GitHubControls
                     initialSelected={getGitHubMetadata(record.metadata).selectedRepos || []}
                     initialDefault={getGitHubMetadata(record.metadata).defaultRepo}
+                    canManage={canManage}
+                    lastSyncedAt={record.lastSyncedAt?.toISOString() || null}
+                  />
+                </div>
+              )}
+
+              {connected && card.provider === "JIRA" && record && (
+                <div className="mb-4">
+                  <JiraControls
+                    initialProjectKey={getJiraMetadata(record.metadata).defaultProjectKey}
+                    initialProjectName={getJiraMetadata(record.metadata).defaultProjectName}
+                    initialIssueType={getJiraMetadata(record.metadata).defaultIssueType}
+                    siteUrl={getJiraMetadata(record.metadata).siteUrl}
                     canManage={canManage}
                     lastSyncedAt={record.lastSyncedAt?.toISOString() || null}
                   />
