@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireWorkspace } from "@/lib/auth";
 import { createGitHubIssue } from "@/lib/integrations/github";
 import { createJiraIssue } from "@/lib/integrations/jira";
+import { publishConfluencePage } from "@/lib/integrations/confluence";
 import { postSlackMessage } from "@/lib/integrations/slack";
 import { logAudit } from "@/lib/audit";
 
@@ -213,9 +214,47 @@ export async function approveAndExecuteAction(approvalId: string) {
         });
       }
     } else if (item.type === "CONFLUENCE_PAGE") {
-      throw new Error(
-        "Confluence REST v2 executor is scheduled for Phase 6."
-      );
+      const title =
+        (typeof payload.title === "string" && payload.title.trim()) || item.title;
+      const markdownBody =
+        (typeof payload.description === "string" && payload.description) ||
+        (typeof payload.content === "string" && payload.content) ||
+        "";
+      const existingPageId =
+        typeof payload.existingPageId === "string" ? payload.existingPageId : null;
+      const spaceId =
+        typeof payload.spaceId === "string" && payload.spaceId.trim()
+          ? payload.spaceId.trim()
+          : undefined;
+
+      const published = await publishConfluencePage(workspace.id, {
+        spaceId,
+        title,
+        markdownBody,
+        existingPageId,
+      });
+
+      externalId = published.pageId;
+      externalUrl = published.url;
+
+      if (typeof payload.reportId === "string" && payload.reportId) {
+        await prisma.report.updateMany({
+          where: { id: payload.reportId, workspaceId: workspace.id },
+          data: {
+            confluencePageId: published.pageId,
+            confluenceUrl: published.url,
+          },
+        });
+      }
+      if (typeof payload.meetingId === "string" && payload.meetingId) {
+        await prisma.meeting.updateMany({
+          where: { id: payload.meetingId, workspaceId: workspace.id },
+          data: {
+            confluencePageId: published.pageId,
+            confluenceUrl: published.url,
+          },
+        });
+      }
     } else if (item.type === "TEAMS_MESSAGE") {
       throw new Error(
         "Microsoft Teams Graph message executor is scheduled for Phase 7."

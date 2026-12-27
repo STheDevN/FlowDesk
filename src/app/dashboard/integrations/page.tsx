@@ -17,9 +17,11 @@ import { disconnectIntegration } from "@/app/actions/integrations";
 import { getGitHubMetadata } from "@/lib/integrations/github";
 import { getJiraMetadata } from "@/lib/integrations/jira";
 import { getSlackMetadata } from "@/lib/integrations/slack";
+import { getConfluenceMetadata } from "@/lib/integrations/confluence";
 import { GitHubControls } from "./GitHubControls";
 import { JiraControls } from "./JiraControls";
 import { SlackControls } from "./SlackControls";
+import { ConfluenceControls } from "./ConfluenceControls";
 
 export const dynamic = "force-dynamic";
 
@@ -252,6 +254,18 @@ export default async function IntegrationsPage({
                   <SlackControls
                     initialChannelId={getSlackMetadata(record.metadata).defaultChannelId}
                     initialChannelName={getSlackMetadata(record.metadata).defaultChannelName}
+                    canManage={canManage}
+                  />
+                </div>
+              )}
+
+              {connected && card.provider === "CONFLUENCE" && record && (
+                <div className="mb-4">
+                  <ConfluenceControls
+                    initialSpaceId={getConfluenceMetadata(record.metadata).defaultSpaceId}
+                    initialSpaceKey={getConfluenceMetadata(record.metadata).defaultSpaceKey}
+                    initialSpaceName={getConfluenceMetadata(record.metadata).defaultSpaceName}
+                    siteUrl={getConfluenceMetadata(record.metadata).siteUrl}
                     canManage={canManage}
                   />
                 </div>

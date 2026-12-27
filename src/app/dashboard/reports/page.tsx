@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { FileText, Calendar, Sparkles, ChevronDown } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { GenerateReportButton } from "./GenerateReportButton";
+import { ConfluencePublishButton } from "./ConfluencePublishButton";
 import { ReportRecordMenu } from "@/components/ReportRecordMenu";
 import { getActiveWorkspace, getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -80,6 +81,10 @@ export default async function ReportsPage() {
                   <div className="prose prose-invert prose-sm max-w-none prose-headings:text-white prose-a:text-primary prose-strong:text-white marker:text-gray-600 prose-ul:pl-4">
                     <ReactMarkdown>{report.content}</ReactMarkdown>
                   </div>
+                  <ConfluencePublishButton
+                    reportId={report.id}
+                    existingUrl={report.confluenceUrl}
+                  />
                 </div>
               </details>
             ))
