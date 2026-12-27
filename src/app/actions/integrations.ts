@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireWorkspace } from "@/lib/auth";
 import { getValidAccessToken } from "@/lib/integrations/vault";
+import { postSlackMessage } from "@/lib/integrations/slack";
 import { logAudit } from "@/lib/audit";
 
 const VALID_PROVIDERS: IntegrationProvider[] = [
@@ -103,50 +104,22 @@ export async function sendStandupToSlack(reportId: string, formatKey: string, co
   });
   if (!report) throw new Error("Report not found in your workspace.");
 
-  const { integration } = await getValidAccessToken(workspace.id, "SLACK");
-  if (!integration) {
-    throw new Error("Slack is not connected. Please connect Slack in Integrations.");
-  }
+  const result = await postSlackMessage(workspace.id, {
+    heading: "Daily Standup Update",
+    text: content,
+    footer: `Sent via FlowDesk (${formatKey})`,
+  });
 
-  // If an incoming webhook is configured, post directly; otherwise queue for Phase 5 bot channel selection
-  if (integration.webhookUrl) {
-    const res = await fetch(integration.webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: content,
-        blocks: [
-          {
-            type: "section",
-            text: { type: "mrkdwn", text: content },
-          },
-          {
-            type: "context",
-            elements: [
-              { type: "mrkdwn", text: `Sent via FlowDesk (${formatKey})` },
-            ],
-          },
-        ],
-      }),
-    });
+  await logAudit({
+    workspaceId: workspace.id,
+    userId: user.id,
+    action: "SLACK_MESSAGE_SENT",
+    targetType: "REPORT",
+    targetId: report.id,
+    metadata: { formatKey, deliveredVia: result.deliveredVia },
+  });
 
-    if (!res.ok) {
-      throw new Error(`Slack webhook failed with status ${res.status}.`);
-    }
-
-    await logAudit({
-      workspaceId: workspace.id,
-      userId: user.id,
-      action: "SLACK_MESSAGE_SENT",
-      targetType: "REPORT",
-      targetId: report.id,
-      metadata: { formatKey },
-    });
-
-    return { success: true, delivered: true };
-  }
-
-  throw new Error("Slack is connected, but no incoming webhook/channel is configured yet.");
+  return { success: true, delivered: true, deliveredVia: result.deliveredVia };
 }
 
 export async function exportIssueToGitHub(ticketId: string) {

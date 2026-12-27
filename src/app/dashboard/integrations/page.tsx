@@ -16,8 +16,10 @@ import { prisma } from "@/lib/prisma";
 import { disconnectIntegration } from "@/app/actions/integrations";
 import { getGitHubMetadata } from "@/lib/integrations/github";
 import { getJiraMetadata } from "@/lib/integrations/jira";
+import { getSlackMetadata } from "@/lib/integrations/slack";
 import { GitHubControls } from "./GitHubControls";
 import { JiraControls } from "./JiraControls";
+import { SlackControls } from "./SlackControls";
 
 export const dynamic = "force-dynamic";
 
@@ -241,6 +243,16 @@ export default async function IntegrationsPage({
                     siteUrl={getJiraMetadata(record.metadata).siteUrl}
                     canManage={canManage}
                     lastSyncedAt={record.lastSyncedAt?.toISOString() || null}
+                  />
+                </div>
+              )}
+
+              {connected && card.provider === "SLACK" && record && (
+                <div className="mb-4">
+                  <SlackControls
+                    initialChannelId={getSlackMetadata(record.metadata).defaultChannelId}
+                    initialChannelName={getSlackMetadata(record.metadata).defaultChannelName}
+                    canManage={canManage}
                   />
                 </div>
               )}

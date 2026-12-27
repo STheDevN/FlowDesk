@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireWorkspace } from "@/lib/auth";
 import { createGitHubIssue } from "@/lib/integrations/github";
 import { createJiraIssue } from "@/lib/integrations/jira";
-import { getValidAccessToken } from "@/lib/integrations/vault";
+import { postSlackMessage } from "@/lib/integrations/slack";
 import { logAudit } from "@/lib/audit";
 
 export async function updateApprovalItemAction(
@@ -171,26 +171,14 @@ export async function approveAndExecuteAction(approvalId: string) {
         });
       }
     } else if (item.type === "SLACK_MESSAGE") {
-      const { integration } = await getValidAccessToken(workspace.id, "SLACK");
-      if (!integration?.webhookUrl) {
-        throw new Error(
-          "Slack incoming webhook URL is not configured. Reconnect Slack with an incoming webhook channel."
-        );
-      }
       const content =
         (typeof payload.content === "string" && payload.content) || item.title;
-      const res = await fetch(integration.webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: content,
-          blocks: [{ type: "section", text: { type: "mrkdwn", text: content } }],
-        }),
+      const result = await postSlackMessage(workspace.id, {
+        heading: item.title,
+        text: content,
+        footer: "Approved & sent via FlowDesk",
       });
-      if (!res.ok) {
-        throw new Error(`Slack webhook failed with status ${res.status}`);
-      }
-      externalId = `slack-${Date.now()}`;
+      externalId = result.ts || `slack-${Date.now()}`;
     } else if (item.type === "JIRA_TICKET") {
       const summary =
         (typeof payload.title === "string" && payload.title.trim()) || item.title;
