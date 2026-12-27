@@ -25,7 +25,7 @@ export default function Home() {
           </h1>
           
           <p className="text-lg md:text-xl text-gray-400 max-w-2xl mb-10">
-            FlowDesk auto-joins meetings, writes reports, creates tickets, and generates status updates — so your team focuses on shipping, not documenting.
+            FlowDesk turns meeting transcripts, audio recordings, and rough notes into approved Jira tickets, Confluence docs, Slack updates, and weekly impact reports — so your team focuses on shipping, not documenting.
           </p>
           
           <div className="flex flex-col sm:flex-row items-center gap-4">
@@ -219,7 +219,7 @@ export default function Home() {
               </div>
               <h3 className="text-xl font-bold mb-3 group-hover:text-primary transition-colors">Meeting-to-Action Agent</h3>
               <p className="text-gray-400 text-sm leading-relaxed mb-6">
-                Auto-joins Zoom & Teams. Transcribes, summarizes, extracts action items, creates Jira tickets, writes Confluence docs, and sends follow-up emails — all before you leave the call.
+                Ingest transcripts or audio recordings. FlowDesk summarizes discussions, extracts action items, and queues Jira tickets, Confluence docs, and Slack updates for human approval.
               </p>
               <div className="flex flex-wrap gap-2">
                 <span className="text-[10px] font-medium px-2 py-1 rounded bg-white/5 border border-white/10 text-gray-300">Zoom</span>
@@ -658,7 +658,7 @@ export default function Home() {
               <p className="text-sm text-gray-400 mb-8">For professional engineers</p>
               
               <ul className="space-y-4 mb-8 text-sm text-gray-300">
-                <li className="flex items-center gap-3"><CheckCircle2 className="w-4 h-4 text-primary" /> Unlimited meetings</li>
+                <li className="flex items-center gap-3"><CheckCircle2 className="w-4 h-4 text-primary" /> Higher daily AI quotas</li>
                 <li className="flex items-center gap-3"><CheckCircle2 className="w-4 h-4 text-primary" /> Jira & Confluence sync</li>
                 <li className="flex items-center gap-3"><CheckCircle2 className="w-4 h-4 text-primary" /> Weekly impact reports</li>
                 <li className="flex items-center gap-3"><CheckCircle2 className="w-4 h-4 text-primary" /> Promotion packet</li>

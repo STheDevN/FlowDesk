@@ -21,7 +21,7 @@ export default function MeetingAgentPage() {
             <span className="text-gradient">notes ever again.</span>
           </h1>
           <p className="text-lg text-gray-400 max-w-2xl mx-auto mb-8">
-            FlowDesk&apos;s AI-powered meeting agent auto-joins your Zoom, Microsoft Teams, and Google Meet calls. It transcribes discussions, extracts actionable items, and syncs directly to Jira.
+            FlowDesk&apos;s AI-powered meeting agent ingests transcripts and audio recordings (plus authorized Teams transcripts where supported), extracts actionable items, and queues Jira &amp; Confluence updates for your approval.
           </p>
           <div className="flex justify-center gap-4">
             <Link href="/dashboard" className="bg-primary hover:bg-primary-hover text-black px-8 py-3.5 rounded-full font-semibold transition-colors">
@@ -49,9 +49,9 @@ export default function MeetingAgentPage() {
               <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-6">
                 <Video className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold mb-2">Auto-Join Integration</h3>
+              <h3 className="text-lg font-bold mb-2">Flexible Ingestion</h3>
               <p className="text-gray-400 text-sm leading-relaxed">
-                Connect your calendar, and our agent will automatically detect meeting links to join, record, and transcribe seamlessly.
+                Paste transcripts, upload audio recordings for Whisper transcription, or import authorized meeting transcripts where supported by your workspace.
               </p>
             </div>
 
@@ -85,9 +85,9 @@ export default function MeetingAgentPage() {
             <Lock className="w-8 h-8" />
           </div>
           <div>
-            <h3 className="text-xl font-bold mb-2">Enterprise-Grade Security & Privacy</h3>
+            <h3 className="text-xl font-bold mb-2">Security &amp; Consent First</h3>
             <p className="text-gray-400 text-sm leading-relaxed">
-              We encrypt transcripts at rest and in transit (AES-256). We never train models on your private transcripts or corporate data. Complete compliance with SOC2 and GDPR guidelines.
+              OAuth tokens are encrypted at rest with AES-256-GCM, all OAuth callbacks verify CSRF state, and participant consent is confirmed before processing transcripts or audio.
             </p>
           </div>
         </div>

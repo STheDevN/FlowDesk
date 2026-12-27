@@ -1,35 +1,61 @@
 import { NextResponse } from "next/server";
+import { getCurrentUser, getActiveWorkspace } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
-    const meetings = await prisma.meeting.findMany({
-      orderBy: { date: 'desc' },
-      take: 5,
-    });
+    const { workspace } = await getActiveWorkspace(user.id);
 
-    const actionItems = await prisma.actionItem.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-      include: {
-        meeting: { select: { title: true } }
-      }
-    });
-
-    const tickets = await prisma.ticket.findMany({
-      where: { status: { not: "DONE" } },
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-    });
-
-    const totalMeetings = await prisma.meeting.count();
-    const totalActionItems = await prisma.actionItem.count();
+    const [meetings, actionItems, tickets, totalMeetings, totalActionItems, pendingApprovals] =
+      await Promise.all([
+        prisma.meeting.findMany({
+          where: { workspaceId: workspace.id },
+          orderBy: { date: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            title: true,
+            date: true,
+            platform: true,
+            source: true,
+            status: true,
+            confluenceUrl: true,
+          },
+        }),
+        prisma.actionItem.findMany({
+          where: { workspaceId: workspace.id },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          include: {
+            meeting: { select: { title: true } },
+          },
+        }),
+        prisma.ticket.findMany({
+          where: { workspaceId: workspace.id, status: { not: "DONE" } },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+        }),
+        prisma.meeting.count({ where: { workspaceId: workspace.id } }),
+        prisma.actionItem.count({ where: { workspaceId: workspace.id } }),
+        prisma.approvalItem.count({
+          where: { workspaceId: workspace.id, status: "PENDING_REVIEW" },
+        }),
+      ]);
 
     return NextResponse.json({
+      workspace: { id: workspace.id, name: workspace.name },
       stats: {
         totalMeetings,
         totalActionItems,
-        hoursSaved: (totalMeetings * 0.6).toFixed(1), // Fake calculation
+        pendingApprovals,
+        openTickets: tickets.length,
       },
       recentMeetings: meetings,
       recentActionItems: actionItems,

@@ -1,25 +1,30 @@
-import { getCurrentUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
-import crypto from "crypto";
+import { getCurrentUser } from "@/lib/auth";
+import { createOAuthChallenge, getAppBaseUrl } from "@/lib/oauth";
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) {
-    return new NextResponse("Unauthorized", { status: 401 });
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
   const clientId = process.env.SLACK_CLIENT_ID;
   if (!clientId) {
-    return new NextResponse("SLACK_CLIENT_ID not configured. Please add it to your .env file.", { status: 500 });
+    return NextResponse.redirect(
+      new URL("/dashboard/integrations?error=slack_not_configured", request.url)
+    );
   }
 
-  const state = crypto.randomBytes(16).toString('hex');
-  const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/integrations/slack/callback`;
-  
-  // Scopes needed for Slack incoming webhooks
-  const scopes = encodeURIComponent("incoming-webhook");
-  
-  const authUrl = `https://slack.com/oauth/v2/authorize?client_id=${clientId}&scope=${scopes}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}`;
+  const { state } = await createOAuthChallenge("slack");
+  const redirectUri = `${getAppBaseUrl()}/api/integrations/slack/callback`;
+  const scopes = "incoming-webhook,chat:write,channels:read,commands";
+
+  const authUrl =
+    `https://slack.com/oauth/v2/authorize` +
+    `?client_id=${encodeURIComponent(clientId)}` +
+    `&scope=${encodeURIComponent(scopes)}` +
+    `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+    `&state=${encodeURIComponent(state)}`;
 
   return NextResponse.redirect(authUrl);
 }

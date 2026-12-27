@@ -1,47 +1,46 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { requireWorkspace } from "@/lib/auth";
 
 export async function createMeetingAction(formData: FormData) {
-  const title = formData.get("title") as string;
-  const platform = formData.get("platform") as string || "ZOOM";
-  
+  const title = ((formData.get("title") as string) || "").trim();
+  const platform = ((formData.get("platform") as string) || "MANUAL").trim();
+
   if (!title) return { error: "Title is required" };
 
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return { error: "Unauthorized: Please log in." };
-    }
+    const { user, workspace } = await requireWorkspace("MEMBER");
 
     const meeting = await prisma.meeting.create({
       data: {
+        workspaceId: workspace.id,
         title,
         date: new Date(),
         platform,
+        source: "PASTE",
         status: "COMPLETED",
-        summary: `Auto-generated summary for ${title}`,
+        summary: `Manual meeting record created for ${title}`,
         attendees: { connect: [{ id: user.id }] },
-      }
+      },
     });
 
-    // Simulate generating action items
     await prisma.actionItem.create({
       data: {
+        workspaceId: workspace.id,
         description: `Follow up on ${title} discussion`,
+        assigneeName: user.name || user.email,
         status: "PENDING",
         meetingId: meeting.id,
-        ownerId: user.id
-      }
+        ownerId: user.id,
+      },
     });
 
     revalidatePath("/dashboard");
     return { success: true, meetingId: meeting.id };
   } catch (error) {
-    console.error("Failed to create meeting", error);
+    console.error("Failed to create meeting:", error);
     return { error: "Failed to create meeting" };
   }
 }
-

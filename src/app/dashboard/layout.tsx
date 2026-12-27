@@ -1,7 +1,16 @@
-import { Terminal, FileText, Sparkles, MessageSquare, LogOut, User as UserIcon } from "lucide-react";
+import {
+  Terminal,
+  FileText,
+  Sparkles,
+  MessageSquare,
+  LogOut,
+  User as UserIcon,
+  ShieldCheck,
+} from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { getCurrentUser, logoutAction } from "@/lib/auth";
+import { getActiveWorkspace, getCurrentUser, logoutAction } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 
 export default async function DashboardLayout({
@@ -13,6 +22,11 @@ export default async function DashboardLayout({
   if (!user) {
     redirect("/login");
   }
+
+  const { workspace } = await getActiveWorkspace(user.id);
+  const pendingApprovals = await prisma.approvalItem.count({
+    where: { workspaceId: workspace.id, status: "PENDING_REVIEW" },
+  });
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
@@ -59,6 +73,16 @@ export default async function DashboardLayout({
             </Link>
             <Link href="/dashboard/reports" className="flex items-center gap-2 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 text-sm transition-colors">
               <FileText className="w-4 h-4" /> Reports
+            </Link>
+            <Link href="/dashboard/approvals" className="flex items-center justify-between px-3 py-2 rounded-lg text-gray-400 hover:text-amber-300 hover:bg-white/5 text-sm transition-colors">
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4" /> Approvals
+              </span>
+              {pendingApprovals > 0 && (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  {pendingApprovals}
+                </span>
+              )}
             </Link>
             <Link href="/dashboard/integrations" className="flex items-center gap-2 px-3 py-2 rounded-lg text-gray-400 hover:text-blue-400 hover:bg-white/5 text-sm transition-colors mt-2">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><rect width="8" height="8" x="2" y="2" rx="2"/><rect width="8" height="8" x="14" y="2" rx="2"/><rect width="8" height="8" x="2" y="14" rx="2"/><rect width="8" height="8" x="14" y="14" rx="2"/></svg> Integrations

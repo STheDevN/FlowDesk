@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import Link from "next/link";
 import { Calendar, Users, Briefcase } from "lucide-react";
+import { exportIssueToGitHub, exportTicketToJira } from "@/app/actions/integrations";
 
 interface ActionItem {
   task: string;
@@ -40,24 +43,67 @@ interface MeetingData {
   filterNote: string;
 }
 
-import { useState, useTransition } from "react";
-import { exportTicketToJira } from "@/app/actions/integrations";
+interface PersistedTicket {
+  id: string;
+  issueKey: string | null;
+  title: string;
+  description: string | null;
+  priority: string;
+  status: string;
+}
 
-export function MeetingTrackerDetail({ data, date }: { data: MeetingData; date: Date }) {
-  const [exportingTo, setExportingTo] = useState<number | null>(null);
-  const [exported, setExported] = useState<number[]>([]);
+export function MeetingTrackerDetail({
+  data,
+  date,
+  persistedTickets = [],
+}: {
+  data: MeetingData;
+  date: Date;
+  persistedTickets?: PersistedTicket[];
+}) {
+  const [exportingTo, setExportingTo] = useState<string | null>(null);
+  const [queued, setQueued] = useState<Record<string, string>>({});
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleExport = async (idx: number) => {
-    setExportingTo(idx);
+  const ticketsToRender =
+    persistedTickets.length > 0
+      ? persistedTickets.map((t) => ({
+          id: t.id,
+          issueKey: t.issueKey,
+          title: t.title,
+          description: t.description || "",
+          priority: t.priority,
+        }))
+      : (data.tickets || []).map((t, idx) => ({
+          id: "",
+          issueKey: `DRAFT-${idx + 1}`,
+          title: t.title,
+          description: t.description,
+          priority: t.priority,
+        }));
+
+  const handleExport = async (ticketId: string, target: "JIRA" | "GITHUB") => {
+    if (!ticketId) {
+      setErrorMsg("This draft ticket is not linked to a saved database record.");
+      return;
+    }
+    const key = `${target}:${ticketId}`;
+    setExportingTo(key);
+    setErrorMsg(null);
     try {
-      await exportTicketToJira("mock_ticket_id");
-      setExported(prev => [...prev, idx]);
-    } catch (error: any) {
-      alert(error.message);
+      const result =
+        target === "GITHUB"
+          ? await exportIssueToGitHub(ticketId)
+          : await exportTicketToJira(ticketId);
+      setQueued((prev) => ({ ...prev, [key]: result.status }));
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : `Failed to queue ${target} export.`;
+      setErrorMsg(msg);
     } finally {
       setExportingTo(null);
     }
   };
+
   const formattedDate = new Date(date).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -66,7 +112,6 @@ export function MeetingTrackerDetail({ data, date }: { data: MeetingData; date: 
 
   return (
     <div className="bg-[#0b0f17] border border-white/5 rounded-2xl p-6 md:p-8 text-left space-y-8 font-sans max-w-5xl mx-auto shadow-2xl">
-      {/* Title & Header */}
       <div>
         <h2 className="text-xl md:text-2xl font-bold text-white mb-2">{data.title}</h2>
         <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-400">
@@ -89,15 +134,15 @@ export function MeetingTrackerDetail({ data, date }: { data: MeetingData; date: 
 
       <hr className="border-white/5" />
 
-      {/* Executive Summary */}
       <div className="bg-[#141923] border border-white/5 border-l-4 border-l-[#FFB800] rounded-r-xl p-5">
-        <h4 className="text-xs font-bold text-[#FFB800] tracking-wider uppercase mb-2">Executive Summary</h4>
+        <h4 className="text-xs font-bold text-[#FFB800] tracking-wider uppercase mb-2">
+          Executive Summary
+        </h4>
         <p className="text-sm text-gray-300 leading-relaxed font-medium">
           {data.executiveSummary}
         </p>
       </div>
 
-      {/* Action Items Table */}
       <div className="space-y-4">
         <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">Action Items</h3>
         <div className="overflow-x-auto rounded-xl border border-white/5 bg-[#141923]/40">
@@ -116,7 +161,9 @@ export function MeetingTrackerDetail({ data, date }: { data: MeetingData; date: 
                   <td className="p-4 font-medium leading-relaxed">{item.task}</td>
                   <td className="p-4 font-bold text-[#FFB800]">{item.assignee}</td>
                   <td className="p-4 text-sky-400 font-semibold">{item.deadline}</td>
-                  <td className="p-4 text-gray-400 text-xs leading-relaxed">{item.dependencyOrNote || "-"}</td>
+                  <td className="p-4 text-gray-400 text-xs leading-relaxed">
+                    {item.dependencyOrNote || "-"}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -124,12 +171,12 @@ export function MeetingTrackerDetail({ data, date }: { data: MeetingData; date: 
         </div>
       </div>
 
-      {/* Grid: Key Decisions & Issues/Risks */}
       <div className="grid md:grid-cols-2 gap-6">
-        {/* Key Decisions */}
         <div className="bg-[#141923]/50 border border-white/5 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">Key Decisions</h3>
+            <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">
+              Key Decisions
+            </h3>
             <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider">
               Finalized
             </span>
@@ -146,10 +193,11 @@ export function MeetingTrackerDetail({ data, date }: { data: MeetingData; date: 
           </ul>
         </div>
 
-        {/* Issues & Risks */}
         <div className="bg-[#141923]/50 border border-white/5 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">Issues & Risks</h3>
+            <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">
+              Issues & Risks
+            </h3>
             <span className="bg-rose-500/10 text-rose-400 border border-rose-500/20 px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider">
               Critical
             </span>
@@ -167,11 +215,11 @@ export function MeetingTrackerDetail({ data, date }: { data: MeetingData; date: 
         </div>
       </div>
 
-      {/* Grid: Backlog & Next Meeting */}
       <div className="grid md:grid-cols-2 gap-6">
-        {/* Backlog */}
         <div className="bg-[#141923]/50 border border-white/5 rounded-xl p-5 space-y-4">
-          <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">Backlog (Future)</h3>
+          <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">
+            Backlog (Future)
+          </h3>
           <ul className="space-y-3 text-xs md:text-sm text-gray-300">
             {data.backlog.map((item, idx) => (
               <li key={idx} className="flex gap-2.5 items-start">
@@ -182,9 +230,10 @@ export function MeetingTrackerDetail({ data, date }: { data: MeetingData; date: 
           </ul>
         </div>
 
-        {/* Next Meeting */}
         <div className="bg-[#141923]/50 border border-white/5 rounded-xl p-5 space-y-4">
-          <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">Next Meeting</h3>
+          <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">
+            Next Meeting
+          </h3>
           <div className="space-y-2">
             <h4 className="font-semibold text-white text-sm">{data.nextMeeting.title}</h4>
             <p className="text-xs md:text-sm text-gray-400 leading-relaxed">
@@ -195,55 +244,107 @@ export function MeetingTrackerDetail({ data, date }: { data: MeetingData; date: 
         </div>
       </div>
 
-      {/* Generated Tickets Section */}
-      {data.tickets && data.tickets.length > 0 && (
+      {ticketsToRender.length > 0 && (
         <div className="space-y-4 pt-6 border-t border-white/5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">Generated Tickets</h3>
-            <span className="text-xs text-gray-400">Ready for Jira</span>
+            <h3 className="text-sm font-bold text-[#FFB800] tracking-wider uppercase">
+              Generated Tickets
+            </h3>
+            <Link
+              href="/dashboard/approvals"
+              className="text-xs text-primary hover:underline"
+            >
+              Review in Approval Queue &rarr;
+            </Link>
           </div>
+
+          {errorMsg && (
+            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-300">
+              {errorMsg}
+            </div>
+          )}
+
           <div className="grid md:grid-cols-2 gap-4">
-            {data.tickets.map((ticket, idx) => (
-              <div key={idx} className="bg-[#141923]/80 border border-white/5 rounded-xl p-5 flex flex-col justify-between hover:border-white/10 transition-colors">
-                <div>
-                  <div className="flex items-start justify-between mb-2">
-                    <h4 className="font-bold text-white text-sm leading-tight pr-4">{ticket.title}</h4>
-                    <span className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded shrink-0 ${
-                      ticket.priority === 'HIGH' || ticket.priority === 'URGENT' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 
-                      'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                    }`}>
-                      {ticket.priority}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-400 leading-relaxed mb-4 line-clamp-3">
-                    {ticket.description}
-                  </p>
-                </div>
-                
-                <button 
-                  onClick={() => handleExport(idx)}
-                  disabled={exported.includes(idx) || exportingTo === idx}
-                  className={`w-full py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
-                    exported.includes(idx)
-                      ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                      : "bg-[#0052CC]/10 hover:bg-[#0052CC]/20 text-[#0052CC] border border-[#0052CC]/20"
-                  }`}
+            {ticketsToRender.map((ticket, idx) => {
+              const jiraKey = `JIRA:${ticket.id}`;
+              const ghKey = `GITHUB:${ticket.id}`;
+              const jiraQueued = Boolean(ticket.id && queued[jiraKey]);
+              const ghQueued = Boolean(ticket.id && queued[ghKey]);
+              const jiraLoading = Boolean(ticket.id && exportingTo === jiraKey);
+              const ghLoading = Boolean(ticket.id && exportingTo === ghKey);
+
+              return (
+                <div
+                  key={ticket.id || idx}
+                  className="bg-[#141923]/80 border border-white/5 rounded-xl p-5 flex flex-col justify-between hover:border-white/10 transition-colors"
                 >
-                  {exportingTo === idx ? (
-                    "Pushing..."
-                  ) : exported.includes(idx) ? (
-                    "Exported"
-                  ) : (
-                    "Push to Jira"
-                  )}
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <div className="flex items-start justify-between mb-2">
+                      <div>
+                        {ticket.issueKey && (
+                          <span className="text-[10px] font-mono text-gray-500 block mb-0.5">
+                            {ticket.issueKey}
+                          </span>
+                        )}
+                        <h4 className="font-bold text-white text-sm leading-tight pr-4">
+                          {ticket.title}
+                        </h4>
+                      </div>
+                      <span
+                        className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded shrink-0 ${
+                          ticket.priority === "HIGH" || ticket.priority === "URGENT"
+                            ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
+                            : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                        }`}
+                      >
+                        {ticket.priority}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-400 leading-relaxed mb-4 line-clamp-3">
+                      {ticket.description}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => handleExport(ticket.id, "GITHUB")}
+                      disabled={!ticket.id || ghQueued || ghLoading}
+                      className={`py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
+                        ghQueued
+                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                          : "bg-white/5 hover:bg-white/10 text-gray-200 border border-white/10"
+                      }`}
+                    >
+                      {ghLoading
+                        ? "Queueing..."
+                        : ghQueued
+                        ? "Queued (GH)"
+                        : "GitHub Issue"}
+                    </button>
+
+                    <button
+                      onClick={() => handleExport(ticket.id, "JIRA")}
+                      disabled={!ticket.id || jiraQueued || jiraLoading}
+                      className={`py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
+                        jiraQueued
+                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                          : "bg-[#0052CC]/10 hover:bg-[#0052CC]/20 text-[#4C9AFF] border border-[#0052CC]/20"
+                      }`}
+                    >
+                      {jiraLoading
+                        ? "Queueing..."
+                        : jiraQueued
+                        ? "Queued (Jira)"
+                        : "Jira Ticket"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Footer Muted Note */}
       {data.filterNote && (
         <div className="text-center text-[10px] md:text-xs text-gray-500 italic pt-4 border-t border-white/5">
           {data.filterNote}

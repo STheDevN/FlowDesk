@@ -1,74 +1,66 @@
-# ⛰️ FlowDesk
+# FlowDesk 2.0
 
-> **Your meetings work. Now make them matter.**
-> 
-> FlowDesk is an AI-powered workspace tool for IT teams and corporate engineers. It eliminates administrative overhead by auto-joining meetings, writing reports, creating tickets, and generating status updates so your team can focus on shipping, not documenting.
+> **AI Engineering Operations & Workflow Intelligence Platform** — built around a strict ₹0 MVP stack.
 
----
-
-## ✨ Features Implemented
-
-1. **Pixel-Perfect Landing Page**
-   - Fully responsive, dark-theme UI matching the original design.
-   - Glowing gradients, interactive components, and polished typography.
-2. **Interactive Workspace Dashboard**
-   - Server-side rendered dashboard pulling real-time stats from the database.
-   - Tracks total meetings, action items, hours saved, and open tickets.
-3. **Meeting-to-Action AI Agent (Simulator)**
-   - Takes a raw meeting transcript and uses AI to extract a summary, action items, and Jira-style tickets.
-   - Automatically saves these artifacts to the database and links them to the user.
-4. **Weekly Impact Reporter**
-   - Aggregates an engineer's database activity (completed tickets, attended meetings, resolved action items) over the last 7 days.
-   - Uses AI to draft a formatted, professional Markdown impact report for managers and skip-levels.
-5. **Standup Generator (1 Input ➔ 7 Outputs)**
-   - Takes rough developer notes and blockers.
-   - Uses AI to spin up 7 distinct updates (Slack standup, Manager update, Client-safe message, Jira comment, Public delay message, Escalation, QA handoff).
+FlowDesk turns meeting transcripts, audio recordings, and rough developer notes into structured action trackers, human-approved Jira tickets, Confluence documentation, Slack standups, and weekly impact reports grounded in real workspace data.
 
 ---
 
-## 🛠️ Tech Stack
+## Tech Stack (₹0 MVP)
 
-- **Framework:** [Next.js 15+](https://nextjs.org/) (App Router, Server Actions)
-- **Language:** [TypeScript](https://www.typescriptlang.org/)
-- **Styling:** [Tailwind CSS v4](https://tailwindcss.com/) + `@tailwindcss/typography`
-- **Database ORM:** [Prisma](https://www.prisma.io/)
-- **Database:** SQLite (Local Dev) -> *Easily swappable to PostgreSQL*
-- **AI Integration:** [Vercel AI SDK](https://sdk.vercel.ai/) (`@ai-sdk/openai`)
-- **Icons:** [Lucide React](https://lucide.dev/)
+- **Framework:** Next.js 16 (App Router, Server Actions, Route Handlers)
+- **Language:** TypeScript + Tailwind CSS v4
+- **Database:** Neon PostgreSQL + Prisma 5
+- **Auth:** Auth.js v5 (`next-auth@beta`, Prisma Adapter, Credentials + optional GitHub/Google OAuth)
+- **AI Engine:** Vercel AI SDK — **Groq** (primary) + **Google Gemini** (fallback) + Groq Whisper audio transcription
+- **Security:** AES-256-GCM OAuth token vault, CSRF `state` cookies + PKCE (Teams), workspace-scoped RBAC, atomic AI quota ledger, HMAC webhook helper
+- **Hosting:** Provider-agnostic Next.js — deployable on **Vercel Hobby via CLI** (`vercel --prod`, no GitHub auto-deploy dependency) or **Cloudflare Workers / OpenNext**
 
 ---
 
-## 🚀 Getting Started (Local Development)
+## Local Setup
 
-### Prerequisites
-Make sure you have [Node.js](https://nodejs.org/) installed (v20 or higher is recommended).
-
-### 1. Install Dependencies
-Navigate into the `flowdesk` directory and install the packages:
+### 1. Install dependencies
 ```bash
-cd flowdesk
 npm install
 ```
 
-### 2. Setup the Database
-FlowDesk uses a local SQLite database for easy setup. Run the following commands to initialize your schema and seed it with dummy data (Alex Chen's workspace):
+### 2. Configure environment variables
+Copy `.env.example` to `.env` and fill in:
+- `DATABASE_URL` & `DIRECT_URL` (Neon PostgreSQL free tier)
+- `AUTH_SECRET` (`npx auth secret` or `openssl rand -base64 32`)
+- `ENCRYPTION_KEY` (`openssl rand -hex 32`)
+- `GROQ_API_KEY` and/or `GEMINI_API_KEY`
+
+### 3. Push schema & generate client
 ```bash
-# Generate the Prisma Client
 npx prisma generate
-
-# Create the local dev.db file and apply the schema
 npx prisma db push
-
-# Seed the database with initial users, meetings, and tickets
+# Optional demo seed (idempotent; refuses to run in production without ALLOW_PROD_SEED=true)
 npx ts-node --compiler-options '{"module":"CommonJS"}' prisma/seed.ts
 ```
 
-### 3. Start the Application
-Run the development server:
+### 4. Run locally
 ```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) in your browser to see the result.
-eporter tool.
 
 ---
+
+## Integration Priority (Roadmap)
+
+1. **GitHub** (Free) — Repo sync, commits/PRs, real issue creation, webhooks
+2. **Jira Cloud** (Free dev site) — Atlassian 3LO OAuth + `cloudId`, REST v3 ticket creation after approval
+3. **Slack** (Free tier limits) — Block Kit standups/summaries, bot scopes, slash commands
+4. **Confluence Cloud** (Free dev site) — Shared Atlassian OAuth, REST v2 meeting minutes & weekly reports
+5. **Microsoft Teams** (Conditional) — Entra ID PKCE OAuth, notifications (transcript retrieval depends on M365 license & admin consent)
+
+---
+
+## Deployment Note
+
+Due to potential GitHub-based auto-deploy restrictions, FlowDesk deploys cleanly via CLI:
+```bash
+npx vercel --prod
+```
+Keep all scheduled jobs hitting `/api/cron/*` authenticated with `CRON_SECRET`, and monitor uptime via `/api/health`.

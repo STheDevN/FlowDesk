@@ -1,145 +1,240 @@
 "use server";
 
 import { z } from "zod";
-import { generateObject } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
-import { checkRateLimit } from "@/lib/rate-limit";
 import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { requireWorkspace } from "@/lib/auth";
+import { withAiQuota } from "@/lib/rate-limit";
+import { generateStructuredObject, transcribeAudioWithGroq } from "@/lib/ai/provider";
+import { logAudit } from "@/lib/audit";
 
 const MeetingResultSchema = z.object({
-  title: z.string().describe("A short, descriptive title for the meeting (e.g., EcoHome Smart Hub – Final Launch Sprint)"),
-  project: z.string().describe("The name of the project or feature (e.g., Hardware Launch)"),
+  title: z
+    .string()
+    .describe("A short, descriptive title for the meeting (e.g., API Refactor Sprint Planning)"),
+  project: z.string().describe("The name of the project or feature"),
   participants: z.array(z.string()).describe("List of people who participated in the meeting"),
-  executiveSummary: z.string().describe("A brief 2-3 sentence overview of the meeting's primary goal and the overall vibe"),
-  actionItems: z.array(z.object({
-    task: z.string().describe("Clear, verb-led professional description of the work"),
-    assignee: z.string().describe("The specific name of the person responsible"),
-    deadline: z.string().describe("Date or time mentioned (convert relative dates like 'tomorrow' using current date)"),
-    dependencyOrNote: z.string().describe("Mention if this task is a blocker, has a dependency, or any important note"),
-  })).describe("List of action items extracted from the meeting"),
-  keyDecisions: z.array(z.object({
-    category: z.string().describe("The category of the decision (e.g. Procurement, Product Strategy, Software)"),
-    decision: z.string().describe("The decision detail"),
-  })).describe("List of finalized choices made during the meeting to prevent future circular discussions"),
-  issuesAndRisks: z.array(z.object({
-    category: z.string().describe("The category of the risk (e.g. Supply Chain, Legal, Marketing)"),
-    risk: z.string().describe("The risk detail"),
-  })).describe("List of potential red flags or risks mentioned in the meeting that could derail the project"),
-  backlog: z.array(z.string()).describe("Tasks or ideas mentioned but explicitly pushed to a later date, future sprint, or after the launch"),
-  nextMeeting: z.object({
-    title: z.string().describe("When the team will meet again (e.g., Thursday Morning (Sprint Sync))"),
-    focus: z.string().describe("The specific focus of that meeting"),
-  }).describe("Next meeting details"),
-  filterNote: z.string().describe("Brief note about side discussions/noise filtered from this report (e.g. 'Note: Side discussions regarding coffee machine maintenance and Sarah's email volume were filtered from this report.')"),
-  tickets: z.array(z.object({
-    title: z.string(),
-    description: z.string(),
-    priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]),
-  })).describe("Technical tickets/issues to be created"),
+  executiveSummary: z
+    .string()
+    .describe("A brief 2-3 sentence overview of the meeting's primary goal and outcome"),
+  actionItems: z
+    .array(
+      z.object({
+        task: z.string().describe("Clear, verb-led professional description of the work"),
+        assignee: z.string().describe("Specific name of the responsible person"),
+        deadline: z
+          .string()
+          .describe("Date or time mentioned (convert relative dates using current date)"),
+        dependencyOrNote: z
+          .string()
+          .describe("Mention blockers, dependencies, or important notes"),
+      })
+    )
+    .describe("Action items extracted from the meeting"),
+  keyDecisions: z
+    .array(
+      z.object({
+        category: z.string().describe("Category of decision (e.g., Architecture, Product)"),
+        decision: z.string().describe("The decision detail"),
+      })
+    )
+    .describe("Finalized choices made during the meeting"),
+  issuesAndRisks: z
+    .array(
+      z.object({
+        category: z.string().describe("Category of the risk"),
+        risk: z.string().describe("The risk detail"),
+      })
+    )
+    .describe("Potential red flags or risks mentioned"),
+  backlog: z
+    .array(z.string())
+    .describe("Tasks or ideas deferred to a later sprint or future date"),
+  nextMeeting: z
+    .object({
+      title: z.string().describe("When the team will meet again"),
+      focus: z.string().describe("Specific focus of that meeting"),
+    })
+    .describe("Next meeting details"),
+  filterNote: z
+    .string()
+    .describe("Brief note about small talk or cancelled discussions filtered out"),
+  tickets: z
+    .array(
+      z.object({
+        title: z.string(),
+        description: z.string(),
+        priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]),
+      })
+    )
+    .describe("Technical tickets/issues to be drafted for human approval"),
 });
 
-export async function processMeetingTranscript(transcript: string) {
-  if (!transcript) throw new Error("Transcript is required");
+const MAX_TRANSCRIPT_CHARS = 80_000;
 
-  const user = await getCurrentUser();
-  if (!user) throw new Error("Unauthorized: Please sign in.");
-
-  if (!process.env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY is missing. Please configure it in your environment variables to enable AI features.");
+export async function processMeetingTranscript(
+  transcript: string,
+  options?: {
+    platform?: string;
+    source?: "PASTE" | "AUDIO_UPLOAD" | "TEAMS_IMPORT";
+    consentConfirmed?: boolean;
   }
+) {
+  const cleaned = transcript?.trim() || "";
+  if (!cleaned) throw new Error("Transcript is required.");
+  if (cleaned.length > MAX_TRANSCRIPT_CHARS) {
+    throw new Error(`Transcript is too long (max ${MAX_TRANSCRIPT_CHARS} characters).`);
+  }
+  if (!options?.consentConfirmed) {
+    throw new Error(
+      "Please confirm participant consent before processing this meeting content."
+    );
+  }
+
+  const { user, workspace } = await requireWorkspace("MEMBER");
 
   const currentDateStr = new Date().toLocaleDateString("en-US", {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
   });
 
-  const google = createGoogleGenerativeAI({
-    apiKey: process.env.GEMINI_API_KEY,
-  });
+  const object = await withAiQuota(
+    { userId: user.id, workspaceId: workspace.id, feature: "MEETING_AGENT" },
+    async () => {
+      const result = await generateStructuredObject({
+        schema: MeetingResultSchema,
+        prompt: `Analyze the following meeting transcript and extract structured engineering operations details. Today's date is: ${currentDateStr}.
 
-  await checkRateLimit(user.id, "MEETING_AGENT");
-
-  const { object } = await generateObject({
-    model: google("gemini-2.5-flash"),
-    schema: MeetingResultSchema,
-    prompt: `Analyze the following meeting transcript and extract structured details. Today's date is: ${currentDateStr}.
-
-Rules of Logic to Apply:
-1. Noise Filtering: Ignore all "small talk" (coffee, weather, personal anecdotes, office gossip). If a task is mentioned but then cancelled later in the conversation, do NOT include it as an Action Item.
-2. Relative Date Conversion: If the transcript says "tomorrow" and today is Oct 26, list the deadline as "Oct 27". Use today's date (${currentDateStr}) as reference.
-3. Owner Attribution: Pay close attention to corrections. If Sarah says "Mike, do X" but Mike says "Actually, Elena is handling that," the owner is Elena.
-4. Implicit Tasks: If a participant says "I'm blocked because I don't have the API keys," generate an action item for the person who has the keys to provide them.
-5. Refinement: Convert vague speech (e.g., "I'll look into that thing") into professional language (e.g., "Investigate the root cause of [X] issue").
+Rules:
+1. Noise Filtering: Ignore small talk. Exclude tasks that were cancelled later in the discussion.
+2. Relative Date Conversion: Convert relative dates (e.g., "tomorrow") using today's date (${currentDateStr}).
+3. Owner Attribution: Respect corrections in ownership when someone reassigns a task.
+4. Implicit Tasks: If someone is blocked waiting on another person, capture an action item for the unblocker.
+5. Refinement: Rewrite vague speech into crisp, verb-led professional descriptions.
 
 Transcript:
-${transcript}`,
+${cleaned}`,
+      });
+      return {
+        value: result.object,
+        provider: result.provider,
+        tokensUsed: result.tokensUsed,
+      };
+    }
+  );
+
+  // Load real workspace members so assignees can match real users WITHOUT creating fake User rows
+  const members = await prisma.workspaceMember.findMany({
+    where: { workspaceId: workspace.id },
+    include: { user: { select: { id: true, name: true, email: true } } },
   });
 
-  // Create the meeting record in the DB with structured JSON in the summary column
   const meeting = await prisma.meeting.create({
     data: {
+      workspaceId: workspace.id,
       title: object.title,
       date: new Date(),
-      platform: "ZOOM",
+      platform: options?.platform || "MANUAL",
+      source: options?.source || "PASTE",
       status: "COMPLETED",
       summary: JSON.stringify(object),
-      transcript,
+      transcript: cleaned,
+      consentConfirmedAt: new Date(),
+      consentConfirmedById: user.id,
       attendees: { connect: [{ id: user.id }] },
-    }
+    },
   });
 
-  // Resolve assignees and create ActionItems in DB
   if (object.actionItems.length > 0) {
-    for (const item of object.actionItems) {
-      // Find or create user for this assignee to isolate action items correctly
-      const name = item.assignee;
-      const email = `${name.toLowerCase().replace(/\s+/g, "")}@flowdesk.example.com`;
-      
-      let assigneeUser;
-      
-      // If the assignee matches the current user name or email prefix, use the current user
-      if (name.toLowerCase() === (user.name || "").toLowerCase() || email === user.email) {
-        assigneeUser = user;
-      } else {
-        assigneeUser = await prisma.user.findUnique({ where: { email } });
-        if (!assigneeUser) {
-          assigneeUser = await prisma.user.create({
-            data: {
-              id: `mock-${Math.random().toString(36).substring(2, 10)}`,
-              name,
-              email,
-            }
-          });
-        }
-      }
+    await prisma.actionItem.createMany({
+      data: object.actionItems.map((item) => {
+        const lowerAssignee = item.assignee.trim().toLowerCase();
+        const matched = members.find(
+          (m) =>
+            (m.user.name && m.user.name.toLowerCase() === lowerAssignee) ||
+            m.user.email.toLowerCase().split("@")[0] === lowerAssignee
+        );
 
-      await prisma.actionItem.create({
-        data: {
-          description: `${item.task} (Deadline: ${item.deadline || "None"}${item.dependencyOrNote ? `, Note: ${item.dependencyOrNote}` : ""})`,
-          status: "PENDING",
+        return {
+          workspaceId: workspace.id,
           meetingId: meeting.id,
-          ownerId: assigneeUser.id,
-        }
-      });
-    }
+          assigneeName: item.assignee.trim(),
+          ownerId: matched?.user.id ?? null,
+          status: "PENDING",
+          description: `${item.task} (Deadline: ${item.deadline || "None"}${
+            item.dependencyOrNote ? `, Note: ${item.dependencyOrNote}` : ""
+          })`,
+        };
+      }),
+    });
   }
 
-  // Create Tickets in DB
   if (object.tickets.length > 0) {
+    const existingCount = await prisma.ticket.count({ where: { workspaceId: workspace.id } });
     await prisma.ticket.createMany({
-      data: object.tickets.map(ticket => ({
-        issueKey: `ENG-${Math.floor(Math.random() * 1000) + 100}`,
+      data: object.tickets.map((ticket, index) => ({
+        workspaceId: workspace.id,
+        issueKey: `FD-${existingCount + index + 1}`,
         title: ticket.title,
         description: ticket.description,
         priority: ticket.priority,
         status: "TODO",
+        platform: "JIRA",
         meetingId: meeting.id,
-      }))
+      })),
     });
   }
+
+  await logAudit({
+    workspaceId: workspace.id,
+    userId: user.id,
+    action: "MEETING_PROCESSED",
+    targetType: "MEETING",
+    targetId: meeting.id,
+    metadata: {
+      source: options?.source || "PASTE",
+      actionItems: object.actionItems.length,
+      ticketsDrafted: object.tickets.length,
+    },
+  });
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/simulate");
   return meeting.id;
+}
+
+/**
+ * Input Method 2 (₹0 MVP): Upload an audio recording, transcribe via Groq Whisper,
+ * and feed the transcript into the exact same structured extraction pipeline.
+ */
+export async function processMeetingAudio(formData: FormData) {
+  const consentConfirmed = formData.get("consentConfirmed") === "true";
+  if (!consentConfirmed) {
+    throw new Error(
+      "Please confirm participant consent before uploading or transcribing audio."
+    );
+  }
+
+  const file = formData.get("audio") as File | null;
+  if (!file || file.size === 0) {
+    throw new Error("Please select an audio file to transcribe.");
+  }
+
+  const { user, workspace } = await requireWorkspace("MEMBER");
+
+  const transcript = await withAiQuota(
+    { userId: user.id, workspaceId: workspace.id, feature: "TRANSCRIPTION" },
+    async () => {
+      const result = await transcribeAudioWithGroq(file);
+      return { value: result.text, provider: result.provider };
+    }
+  );
+
+  return processMeetingTranscript(transcript, {
+    platform: "AUDIO",
+    source: "AUDIO_UPLOAD",
+    consentConfirmed: true,
+  });
 }

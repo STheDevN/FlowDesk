@@ -1,101 +1,197 @@
 "use server";
 
-import { createClient } from "@/utils/supabase/server";
+import crypto from "crypto";
+import bcrypt from "bcryptjs";
+import { AuthError } from "next-auth";
+import type { WorkspaceRole } from "@prisma/client";
+import { z } from "zod";
+import { auth, signIn, signOut } from "@/lib/auth-options";
 import { prisma } from "@/lib/prisma";
-import { redirect } from "next/navigation";
 
-// Get Current User
+const signupSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  email: z.string().trim().email("Please enter a valid email address"),
+  password: z.string().min(8, "Password must be at least 8 characters long").max(128),
+});
+
+const ROLE_WEIGHT: Record<WorkspaceRole, number> = {
+  VIEWER: 0,
+  MEMBER: 1,
+  ADMIN: 2,
+  OWNER: 3,
+};
+
+function generateWorkspaceSlug(email: string): string {
+  const prefix = email
+    .split("@")[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24);
+  const suffix = crypto.randomBytes(3).toString("hex");
+  return `${prefix || "workspace"}-${suffix}`;
+}
+
 export async function getCurrentUser() {
-  const supabase = await createClient();
-  
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) {
+  const session = await auth();
+  if (!session?.user?.id) return null;
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        image: true,
+        role: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+    return user;
+  } catch (err) {
+    console.error("Failed to fetch current user:", err);
     return null;
+  }
+}
+
+export async function requireUser() {
+  const user = await getCurrentUser();
+  if (!user) {
+    throw new Error("Unauthorized: Please sign in.");
+  }
+  return user;
+}
+
+/**
+ * Ensures the user belongs to at least one workspace (creates a personal OWNER workspace if none exists).
+ */
+export async function getActiveWorkspace(userId: string) {
+  const existing = await prisma.workspaceMember.findFirst({
+    where: { userId },
+    include: { workspace: true },
+    orderBy: { createdAt: "asc" },
+  });
+
+  if (existing) {
+    return { workspace: existing.workspace, role: existing.role };
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { name: true, email: true },
+  });
+  if (!user) throw new Error("User not found");
+
+  const workspaceName = user.name ? `${user.name}'s Workspace` : "Personal Workspace";
+  const slug = generateWorkspaceSlug(user.email);
+
+  const created = await prisma.workspace.create({
+    data: {
+      name: workspaceName,
+      slug,
+      members: {
+        create: {
+          userId,
+          role: "OWNER",
+        },
+      },
+    },
+  });
+
+  return { workspace: created, role: "OWNER" as WorkspaceRole };
+}
+
+/**
+ * Enforces authentication + workspace membership + minimum role.
+ */
+export async function requireWorkspace(minRole: WorkspaceRole = "MEMBER") {
+  const user = await requireUser();
+  const { workspace, role } = await getActiveWorkspace(user.id);
+
+  if (ROLE_WEIGHT[role] < ROLE_WEIGHT[minRole]) {
+    throw new Error("Forbidden: You do not have permission to perform this action.");
+  }
+
+  return { user, workspace, role };
+}
+
+export async function signupAction(_prevState: unknown, formData: FormData) {
+  const rawName = (formData.get("name") as string) || undefined;
+  const rawEmail = (formData.get("email") as string) || "";
+  const rawPassword = (formData.get("password") as string) || "";
+
+  const parsed = signupSchema.safeParse({
+    name: rawName?.trim() || undefined,
+    email: rawEmail,
+    password: rawPassword,
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message || "Invalid input" };
+  }
+
+  const email = parsed.data.email.toLowerCase();
+  const name = parsed.data.name || email.split("@")[0];
+
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    return { error: "An account with this email already exists." };
+  }
+
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+
+  try {
+    const user = await prisma.user.create({
+      data: {
+        name,
+        email,
+        passwordHash,
+      },
+    });
+    await getActiveWorkspace(user.id);
+  } catch (dbError) {
+    console.error("Error creating user account:", dbError);
+    return { error: "Could not create account. Please try again." };
   }
 
   try {
-    const prismaUser = await prisma.user.findUnique({
-      where: { id: user.id },
+    await signIn("credentials", {
+      email,
+      password: parsed.data.password,
+      redirectTo: "/dashboard",
     });
-    return prismaUser;
   } catch (err) {
-    console.error("Failed to fetch user from DB:", err);
-    return null;
+    if (err instanceof AuthError) {
+      return { error: "Account created, please sign in." };
+    }
+    throw err; // Re-throw Next.js redirect
   }
 }
 
-// Signup Server Action
-export async function signupAction(prevState: unknown, formData: FormData) {
-  const name = formData.get("name") as string;
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
+export async function loginAction(_prevState: unknown, formData: FormData) {
+  const email = ((formData.get("email") as string) || "").trim().toLowerCase();
+  const password = (formData.get("password") as string) || "";
 
   if (!email || !password) {
-    return { error: "Email and password are required" };
+    return { error: "Email and password are required." };
   }
 
-  const supabase = await createClient();
-  
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: {
-        name: name || email.split("@")[0],
-      }
+  try {
+    await signIn("credentials", {
+      email,
+      password,
+      redirectTo: "/dashboard",
+    });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return { error: "Invalid email or password." };
     }
-  });
-
-  if (error) {
-    console.error("Signup error:", error.message);
-    return { error: error.message };
+    throw err; // Re-throw Next.js redirect
   }
-
-  if (data.user) {
-    try {
-      await prisma.user.create({
-        data: {
-          id: data.user.id,
-          email: data.user.email!,
-          name: name || data.user.email!.split("@")[0],
-        },
-      });
-    } catch (dbError) {
-      console.error("Error creating Prisma user:", dbError);
-      // Depending on setup, you might want to rollback or handle this gracefully.
-    }
-  }
-
-  redirect("/dashboard");
 }
 
-// Login Server Action
-export async function loginAction(prevState: unknown, formData: FormData) {
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
-
-  if (!email || !password) {
-    return { error: "Email and password are required" };
-  }
-
-  const supabase = await createClient();
-
-  const { error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
-
-  if (error) {
-    console.error("Login error:", error.message);
-    return { error: "Invalid email or password" };
-  }
-
-  redirect("/dashboard");
-}
-
-// Logout Server Action
 export async function logoutAction() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
-  redirect("/login");
+  await signOut({ redirectTo: "/login" });
 }

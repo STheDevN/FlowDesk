@@ -1,23 +1,33 @@
-import { getCurrentUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
-import crypto from "crypto";
+import { getCurrentUser } from "@/lib/auth";
+import { createOAuthChallenge, getAppBaseUrl } from "@/lib/oauth";
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) {
-    return new NextResponse("Unauthorized", { status: 401 });
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
   const clientId = process.env.GITHUB_CLIENT_ID;
   if (!clientId) {
-    return new NextResponse("GITHUB_CLIENT_ID not configured. Please add it to your .env file.", { status: 500 });
+    return NextResponse.redirect(
+      new URL("/dashboard/integrations?error=github_not_configured", request.url)
+    );
   }
 
-  const state = crypto.randomBytes(16).toString('hex');
-  const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/integrations/github/callback`;
-  const scopes = encodeURIComponent("repo");
-  
-  const authUrl = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scopes}&state=${state}`;
+  const { searchParams } = new URL(request.url);
+  const includePrivate = searchParams.get("private") === "1";
+
+  const { state } = await createOAuthChallenge("github");
+  const redirectUri = `${getAppBaseUrl()}/api/integrations/github/callback`;
+  const scopes = includePrivate ? "read:user repo" : "read:user public_repo";
+
+  const authUrl =
+    `https://github.com/login/oauth/authorize` +
+    `?client_id=${encodeURIComponent(clientId)}` +
+    `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+    `&scope=${encodeURIComponent(scopes)}` +
+    `&state=${encodeURIComponent(state)}`;
 
   return NextResponse.redirect(authUrl);
 }

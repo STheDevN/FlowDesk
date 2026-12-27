@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { getActiveWorkspace, getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { MessageSquare, ChevronDown, Hash, Briefcase, Users, Clock, AlertTriangle, CheckSquare } from "lucide-react";
+import { MessageSquare, ChevronDown } from "lucide-react";
 import { StandupForm } from "./StandupForm";
 import { ReportRecordMenu } from "@/components/ReportRecordMenu";
 import { GeneratedFormats } from "@/app/actions/standup";
@@ -25,9 +25,10 @@ export default async function StandupGeneratorPage() {
     redirect("/login");
   }
 
+  const { workspace } = await getActiveWorkspace(user.id);
   const standupReports = await prisma.report.findMany({
     where: {
-      userId: user.id,
+      workspaceId: workspace.id,
       type: "STANDUP",
     },
     orderBy: { createdAt: "desc" },

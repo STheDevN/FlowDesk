@@ -3,7 +3,7 @@ import { FileText, Calendar, Sparkles, ChevronDown } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { GenerateReportButton } from "./GenerateReportButton";
 import { ReportRecordMenu } from "@/components/ReportRecordMenu";
-import { getCurrentUser } from "@/lib/auth";
+import { getActiveWorkspace, getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -13,9 +13,10 @@ export default async function ReportsPage() {
   if (!user) {
     redirect("/login");
   }
-  
+
+  const { workspace } = await getActiveWorkspace(user.id);
   const reports = await prisma.report.findMany({
-    where: { userId: user.id, type: "WEEKLY_IMPACT" },
+    where: { workspaceId: workspace.id, type: "WEEKLY_IMPACT" },
     orderBy: { createdAt: "desc" },
   });
 
