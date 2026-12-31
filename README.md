@@ -53,7 +53,7 @@ npm run dev
 2. **Jira Cloud** (Free dev site) — Atlassian 3LO OAuth + `cloudId`, REST v3 ticket creation after approval
 3. **Slack** (Free tier limits) — Block Kit standups/summaries, bot scopes, slash commands
 4. **Confluence Cloud** (Free dev site) — Shared Atlassian OAuth, REST v2 meeting minutes & weekly reports
-5. **Microsoft Teams** (Conditional) — Entra ID PKCE OAuth, notifications (transcript retrieval depends on M365 license & admin consent)
+5. **Microsoft Teams** *(Planned for future development)* — Entra ID scaffolding is ready; live channel posting & transcripts require an eligible Microsoft 365 organization tenant and license.
 
 ---
 

@@ -38,6 +38,7 @@ interface ProviderCardConfig {
   icon: typeof GitBranch;
   iconClass: string;
   envConfigured: boolean;
+  comingSoon?: boolean;
   footnote?: string;
 }
 
@@ -135,16 +136,17 @@ export default async function IntegrationsPage({
     {
       provider: "TEAMS",
       name: "Microsoft Teams",
-      badge: "Priority 5 · Conditional",
-      badgeClass: "text-amber-400 bg-amber-500/10",
+      badge: "Future Development",
+      badgeClass: "text-gray-300 bg-white/10",
       description:
-        "Post notifications and summaries to authorized channels via Microsoft Graph API with PKCE OAuth.",
+        "Planned for future development. Requires an eligible Microsoft 365 organization tenant and license for Graph channel notifications and meeting transcripts.",
       connectHref: "/api/integrations/teams/connect",
       iconBg: "bg-[#6264A7]/10 border-[#6264A7]/20",
       icon: Users,
       iconClass: "text-[#8B8DD4]",
-      envConfigured: Boolean(process.env.TEAMS_CLIENT_ID),
-      footnote: "Transcript retrieval requires an eligible M365 license and tenant admin consent.",
+      envConfigured: false,
+      comingSoon: true,
+      footnote: "Use Slack for notifications and Paste / Whisper Audio Upload for meetings on the ₹0 tier.",
     },
   ];
 
@@ -201,14 +203,18 @@ export default async function IntegrationsPage({
                 </div>
                 <span
                   className={`text-xs font-semibold px-3 py-1 rounded-full border ${
-                    connected
+                    card.comingSoon
+                      ? "border-white/10 bg-white/5 text-gray-400"
+                      : connected
                       ? record?.status === "REAUTH_REQUIRED"
                         ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
                         : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                       : "border-white/10 bg-white/5 text-gray-400"
                   }`}
                 >
-                  {connected
+                  {card.comingSoon
+                    ? "Planned"
+                    : connected
                     ? record?.status === "REAUTH_REQUIRED"
                       ? "Reconnect"
                       : "Connected"
@@ -289,13 +295,21 @@ export default async function IntegrationsPage({
                 <p className="text-[11px] text-gray-500 mb-4">{card.footnote}</p>
               )}
 
-              {!connected && !card.envConfigured && (
+              {!connected && !card.comingSoon && !card.envConfigured && (
                 <p className="text-[11px] text-amber-400/90 bg-amber-500/5 border border-amber-500/15 rounded-lg px-3 py-2 mb-4">
                   OAuth env vars not configured yet. See <code>.env.example</code>.
                 </p>
               )}
 
-              {connected ? (
+              {card.comingSoon ? (
+                <button
+                  type="button"
+                  disabled
+                  className="w-full py-2.5 rounded-xl font-semibold flex items-center justify-center gap-2 bg-white/5 text-gray-400 border border-white/10 cursor-not-allowed"
+                >
+                  Planned for Future Development
+                </button>
+              ) : connected ? (
                 canManage ? (
                   <form
                     action={async () => {
