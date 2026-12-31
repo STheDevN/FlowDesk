@@ -1,6 +1,7 @@
 "use server";
 
 import crypto from "crypto";
+import { cache } from "react";
 import bcrypt from "bcryptjs";
 import { AuthError } from "next-auth";
 import type { WorkspaceRole } from "@prisma/client";
@@ -32,7 +33,8 @@ function generateWorkspaceSlug(email: string): string {
   return `${prefix || "workspace"}-${suffix}`;
 }
 
-export async function getCurrentUser() {
+// Deduplicate auth & workspace lookups across layout.tsx and page.tsx in the same request
+const cachedGetCurrentUser = cache(async () => {
   const session = await auth();
   if (!session?.user?.id) return null;
 
@@ -54,6 +56,10 @@ export async function getCurrentUser() {
     console.error("Failed to fetch current user:", err);
     return null;
   }
+});
+
+export async function getCurrentUser() {
+  return cachedGetCurrentUser();
 }
 
 export async function requireUser() {
@@ -67,7 +73,7 @@ export async function requireUser() {
 /**
  * Ensures the user belongs to at least one workspace (creates a personal OWNER workspace if none exists).
  */
-export async function getActiveWorkspace(userId: string) {
+const cachedGetActiveWorkspace = cache(async (userId: string) => {
   const existing = await prisma.workspaceMember.findFirst({
     where: { userId },
     include: { workspace: true },
@@ -101,6 +107,10 @@ export async function getActiveWorkspace(userId: string) {
   });
 
   return { workspace: created, role: "OWNER" as WorkspaceRole };
+});
+
+export async function getActiveWorkspace(userId: string) {
+  return cachedGetActiveWorkspace(userId);
 }
 
 /**
