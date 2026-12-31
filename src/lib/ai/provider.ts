@@ -19,13 +19,13 @@ function getConfiguredProviders(): ProviderEntry[] {
       apiKey: process.env.GROQ_API_KEY,
       baseURL: "https://api.groq.com/openai/v1",
     });
-    const modelId = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+    const modelId = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
     providers.push({ name: "GROQ", getModel: () => groq.chat(modelId) });
   }
 
   if (process.env.GEMINI_API_KEY) {
     const google = createGoogleGenerativeAI({ apiKey: process.env.GEMINI_API_KEY });
-    const modelId = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const modelId = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     providers.push({ name: "GEMINI", getModel: () => google(modelId) });
   }
 

@@ -17,7 +17,8 @@ export async function GET(request: Request) {
 
   const { state } = await createOAuthChallenge("slack");
   const redirectUri = `${getAppBaseUrl()}/api/integrations/slack/callback`;
-  const scopes = "incoming-webhook,chat:write,channels:read,commands";
+  // Add `commands` back once the /flowdesk slash command is registered on a public HTTPS URL
+  const scopes = "incoming-webhook,chat:write,channels:read";
 
   const authUrl =
     `https://slack.com/oauth/v2/authorize` +
